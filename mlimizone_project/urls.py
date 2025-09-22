@@ -24,6 +24,6 @@ def home_view(request):
 urlpatterns = [
     path('', home_view),  
     path('admin/', admin.site.urls),
-    path('', include('mlimizone.urls')),
+    # path('ussd_app/', include('ussd_app.urls')),
 ]
 

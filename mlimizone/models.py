@@ -4,7 +4,10 @@ from decimal import Decimal
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 
-# Create your models here.
+class Crop(models.Model):
+    crop_name = models.CharField(max_length=100)
+    def __str__(self):
+        return self.crop_name
 
 class User(models.Model):
     ROLE_CHOICES = (
@@ -21,11 +24,10 @@ class User(models.Model):
     def __str__(self):
         return f"{self.name} ({self.phone_number}) [{self.role}]"
 
-
 class MarketPrice(models.Model):
     LOCATION_CHOICES = (
-      'Lilongwe',
-      'Limbe'
+        ('Lilongwe', 'Lilongwe'),
+        ('Limbe', 'Limbe')
     )
     crop = models.ForeignKey(Crop, on_delete=models.CASCADE, related_name='market_prices')
     location = models.CharField(max_length=10, choices=LOCATION_CHOICES)
@@ -38,9 +40,6 @@ class MarketPrice(models.Model):
 
     def __str__(self):
         return f"{self.crop.crop_name} @ {self.location} = {self.price_per_unit}"
-
-
-from django.db import models
 
 class USSDSession(models.Model):
     session_id = models.CharField(max_length=100, unique=True)
@@ -59,3 +58,8 @@ class CropListing(models.Model):
 
     def __str__(self):
         return f"{self.crop} {self.quantity} KG by {self.farmer_phone}"
+
+class Order(models.Model):
+    wholesaler_phone = models.CharField(max_length=15)
+    listing = models.ForeignKey(CropListing, on_delete=models.CASCADE)
+    status = models.CharField(max_length=50, default='booked')

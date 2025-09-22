@@ -29,7 +29,7 @@ DEBUG = True
 ALLOWED_HOSTS = [
     "127.0.0.1",
     "localhost",
-    ""
+    "e2d4f68829f3.ngrok-free.app"
     ".ngrok-free.app",
 ]
 
