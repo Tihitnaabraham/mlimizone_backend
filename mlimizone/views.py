@@ -1,9 +1,11 @@
 from rest_framework import viewsets, status
 from rest_framework.response import Response
-from .models import Croplisting, Cart, Order, Payment, MarketPrice, Crop
+from .models import Croplisting, Cart, Order, Payment, MarketPrice, Crop, User
 from .serializers import CroplistingSerializer, CartSerializer, OrderSerializer, PaymentSerializer, MarketPriceSerializer, CropSerializer
 from .permissions import FarmerListingPermission, WholesalerCartPermission, OrderPermission, PaymentPermission, IsProjectAdmin
-from rest_framework.decorators import action
+import logging
+
+logger = logging.getLogger(__name__)
 
 class CroplistingViewSet(viewsets.ModelViewSet):
     queryset = Croplisting.objects.all()
@@ -59,9 +61,9 @@ class PaymentViewSet(viewsets.ModelViewSet):
 class MarketPriceViewSet(viewsets.ModelViewSet):
     queryset = MarketPrice.objects.all()
     serializer_class = MarketPriceSerializer
-    permission_classes = [IsProjectAdmin]  
+    permission_classes = [IsProjectAdmin]
 
 class CropViewSet(viewsets.ModelViewSet):
     queryset = Crop.objects.all()
     serializer_class = CropSerializer
-    permission_classes = [IsProjectAdmin]  
+    permission_classes = [IsProjectAdmin]

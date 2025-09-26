@@ -1,8 +1,7 @@
 from django.db import models
 from django.core.validators import MinValueValidator
+from django.contrib.auth.models import User
 from decimal import Decimal
-from django.db.models.signals import post_save
-from django.dispatch import receiver
 
 class Crop(models.Model):
     crop_name = models.CharField(max_length=100)
@@ -47,19 +46,49 @@ class USSDSession(models.Model):
     data = models.JSONField(default=dict)
 
     class Meta:
-        db_table = 'ussd_app_ussdsession'
+        db_table = 'mlimizone_ussdsession'
 
-class CropListing(models.Model):
-    farmer_phone = models.CharField(max_length=15)
+class Croplisting(models.Model):
+    farmer = models.ForeignKey(User, on_delete=models.CASCADE, related_name='croplistings')
     crop = models.CharField(max_length=50)
     quantity = models.FloatField()
     price_per_kg = models.FloatField()
     booked = models.BooleanField(default=False)
 
     def __str__(self):
-        return f"{self.crop} {self.quantity} KG by {self.farmer_phone}"
+        return f"{self.crop} {self.quantity} KG by {self.farmer.phone_number}"
 
 class Order(models.Model):
-    wholesaler_phone = models.CharField(max_length=15)
-    listing = models.ForeignKey(CropListing, on_delete=models.CASCADE)
+    wholesaler = models.ForeignKey(User, on_delete=models.CASCADE, related_name='orders')
+    croplisting = models.ForeignKey(Croplisting, on_delete=models.CASCADE)
     status = models.CharField(max_length=50, default='booked')
+
+    def __str__(self):
+        return f"Order of {self.croplisting.crop} by {self.wholesaler.phone_number}"
+
+class Payment(models.Model):
+    order = models.ForeignKey(Order, on_delete=models.CASCADE)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    status = models.CharField(max_length=50, default='pending')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Payment of {self.amount} for {self.order}"
+
+class Cart(models.Model):
+    wholesaler = models.ForeignKey(User, on_delete=models.CASCADE)
+    croplisting = models.ForeignKey(Croplisting, on_delete=models.CASCADE)
+    quantity = models.FloatField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Cart: {self.quantity} KG of {self.croplisting.crop} by {self.wholesaler.phone_number}"
+
+class Transaction(models.Model):
+   order = models.OneToOneField(Order, on_delete=models.CASCADE)
+   transaction_date = models.DateTimeField(auto_now_add=True)
+   mpesa_transaction_id = models.CharField(max_length=100)
+
+
+   def __str__(self):
+       return f"Transaction for Order {self.order.id} - {self.mpesa_transaction_id}"

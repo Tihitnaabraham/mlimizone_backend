@@ -12,10 +12,19 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 from pathlib import Path
 import os
+from dotenv import load_dotenv
+load_dotenv
+
+DARJA_CONFIG = {
+   "CONSUMER_KEY": os.getenv('DARJA_CONSUMER_KEY'),
+   "CONSUMER_SECRET": os.getenv('DARJA_CONSUMER_SECRET'),
+   "BUSINESS_SHORT_CODE": os.getenv('DARJA_BUSINESS_SHORTCODE'),
+   "PASSKEY": os.getenv('DARJA_PASSKEY'),
+   "CALLBACK_URL": os.getenv('DARJA_CALLBACK_URL'),
+}
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
-
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
@@ -27,15 +36,13 @@ SECRET_KEY = 'django-insecure-sc=a21dyalanb3saqn7!kungcr^zfv^9906i0kih81yk0#lz$=
 DEBUG = True
 
 ALLOWED_HOSTS = [
-    "127.0.0.1",
-    "localhost",
-    "e2d4f68829f3.ngrok-free.app"
-    ".ngrok-free.app",
+    'localhost',
+    '127.0.0.1',
+    '*.ngrok-free.app',
+    '64f166cfe153.ngrok-free.app',
 ]
 
-
 # Application definition
-
 INSTALLED_APPS = [
     'django.contrib.admin',
     'django.contrib.auth',
@@ -44,14 +51,9 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'rest_framework',
-    'mlimizone'
-
+    'mlimizone',
 ]
-ALLOWED_HOSTS = [
-    'localhost',
-    '127.0.0.1',
-    '.ngrok-free.app',
-    'dccaa283b051.ngrok-free.app ']
+
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
@@ -81,10 +83,8 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'mlimizone_project.wsgi.application'
 
-
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
-
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
@@ -92,10 +92,8 @@ DATABASES = {
     }
 }
 
-
 # Password validation
 # https://docs.djangoproject.com/en/5.2/ref/settings/#auth-password-validators
-
 AUTH_PASSWORD_VALIDATORS = [
     {
         'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
@@ -111,35 +109,21 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
-
 # Internationalization
 # https://docs.djangoproject.com/en/5.2/topics/i18n/
-
 LANGUAGE_CODE = 'en-us'
-
 TIME_ZONE = 'UTC'
-
 USE_I18N = True
-
 USE_TZ = True
-
 
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
-
 STATIC_URL = 'static/'
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
-
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-
-USERNAME_SMS =os.getenv("USERNAME_SMS")
-PASSWORD= os.getenv("PASSWORD")
+USERNAME_SMS = os.getenv("USERNAME_SMS")
+PASSWORD = os.getenv("PASSWORD")
 SOURCE = os.getenv("SOURCE")
-
-
-
-
-

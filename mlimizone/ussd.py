@@ -1,8 +1,8 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from django.views.decorators.csrf import csrf_exempt
 from django.http import HttpResponse
-from .models import User, USSDSession, CropListing, Order, Crop, MarketPrice
+from django.views.decorators.csrf import csrf_exempt
+from .models import Croplisting, Cart, Order, Payment, MarketPrice, Crop, User, USSDSession
 from decimal import Decimal
 import logging
 
@@ -12,13 +12,14 @@ class USSDView(APIView):
     permission_classes = []
 
     def post(self, request, *args, **kwargs):
+        logger.info(f"Received request: {request.data or request.POST}")
         session_id = request.data.get('sessionId') or request.POST.get('sessionId')
         service_code = request.data.get('serviceCode') or request.POST.get('serviceCode')
         phone = request.data.get('phoneNumber') or request.POST.get('phoneNumber')
         text = (request.data.get('text') or request.POST.get('text') or '').strip()
+        logger.info(f"Parsed: sessionId={session_id}, serviceCode={service_code}, phoneNumber={phone}, text={text}")
         parts = text.split('*') if text else []
 
-        # Handle back navigation
         if parts and parts[-1] == '0':
             parts = parts[:-1]
 
@@ -128,19 +129,19 @@ def farmer_ussd_callback(request):
 
         if level == 1:
             if not text:
-                response = "CON Welcome to MlimiZone Farmers\n1. See market prices\n2. Sell your produce\n00. Main menu"
+                response = "CON Welcome to MlimiZone Farmers\n1. See market prices\n2. List your produce"
             elif inputs[0] == '1':
                 session_data['previous_levels'].append(1)
                 session_data['level'] = 11
-                response = "CON Select City:\n1. Limbe\n2. Lilongwe\n0. Back\n00. Main menu"
+                response = "CON Select City:\n1. Limbe\n2. Lilongwe\n0. Back"
             elif inputs[0] == '2':
                 session_data['previous_levels'].append(1)
                 session_data['level'] = 21
-                response = "CON Select crop:\n1. Beans\n2. Maize\n3. Peas\n0. Back\n00. Main menu"
+                response = "CON Select crop:\n1. Beans\n2. Maize\n3. Peas\n0. Back"
             elif inputs[0] == '00':
                 session_data['level'] = 1
                 session_data['previous_levels'] = []
-                response = "CON Welcome to MlimiZone Farmers\n1. See market prices\n2. Sell your produce\n00. Main menu"
+                response = "CON Welcome to MlimiZone Farmers\n1. See market prices\n2. List your produce"
             else:
                 response = "END Invalid option."
                 USSDSession.objects.filter(session_id=session_id).delete()
@@ -148,11 +149,11 @@ def farmer_ussd_callback(request):
         elif level == 11:
             if inputs[-1] == '0':
                 session_data['level'] = session_data['previous_levels'].pop() if session_data['previous_levels'] else 1
-                response = "CON Welcome to MlimiZone Farmers\n1. See market prices\n2. Sell your produce\n00. Main menu"
+                response = "CON Welcome to MlimiZone Farmers\n1. See market prices\n2. List your produce\n00. Main menu"
             elif inputs[-1] == '00':
                 session_data['level'] = 1
                 session_data['previous_levels'] = []
-                response = "CON Welcome to MlimiZone Farmers\n1. See market prices\n2. Sell your produce\n00. Main menu"
+                response = "CON Welcome to MlimiZone Farmers\n1. See market prices\n2. List your produce\n00. Main menu"
             else:
                 city_map = {'1': 'Limbe', '2': 'Lilongwe'}
                 selected_city = city_map.get(inputs[-1])
@@ -176,7 +177,7 @@ def farmer_ussd_callback(request):
             elif inputs[-1] == '00':
                 session_data['level'] = 1
                 session_data['previous_levels'] = []
-                response = "CON Welcome to MlimiZone Farmers\n1. See market prices\n2. Sell your produce\n00. Main menu"
+                response = "CON Welcome to MlimiZone Farmers\n1. See market prices\n2. List your produce\n00. Main menu"
             else:
                 response = "END Invalid option."
                 USSDSession.objects.filter(session_id=session_id).delete()
@@ -184,11 +185,11 @@ def farmer_ussd_callback(request):
         elif level == 21:
             if inputs[-1] == '0':
                 session_data['level'] = session_data['previous_levels'].pop() if session_data['previous_levels'] else 1
-                response = "CON Welcome to MlimiZone Farmers\n1. See market prices\n2. Sell your produce\n00. Main menu"
+                response = "CON Welcome to MlimiZone Farmers\n1. See market prices\n2. List your produce\n00. Main menu"
             elif inputs[-1] == '00':
                 session_data['level'] = 1
                 session_data['previous_levels'] = []
-                response = "CON Welcome to MlimiZone Farmers\n1. See market prices\n2. Sell your produce\n00. Main menu"
+                response = "CON Welcome to MlimiZone Farmers\n1. See market prices\n2. List your produce\n00. Main menu"
             else:
                 crop_map = {'1': 'Beans', '2': 'Maize', '3': 'Peas'}
                 selected_crop = crop_map.get(inputs[-1])
@@ -208,15 +209,16 @@ def farmer_ussd_callback(request):
             elif inputs[-1] == '00':
                 session_data['level'] = 1
                 session_data['previous_levels'] = []
-                response = "CON Welcome to MlimiZone Farmers\n1. See market prices\n2. Sell your produce\n00. Main menu"
+                response = "CON Welcome to MlimiZone Farmers\n1. See market prices\n2. List your produce\n00. Main menu"
             else:
                 try:
                     quantity = float(inputs[-1])
                     crop = session_data.get('crop')
                     price = MarketPrice.objects.filter(crop__crop_name=crop, location='Limbe').first()
                     price_per_kg = price.price_per_unit if price else Decimal('0.00')
-                    CropListing.objects.create(
-                        farmer_phone=phone_number,
+                    user = User.objects.get(phone_number=phone_number)
+                    Croplisting.objects.create(
+                        farmer=user,
                         crop=crop,
                         quantity=quantity,
                         price_per_kg=price_per_kg
@@ -254,19 +256,16 @@ def wholesaler_ussd_callback(request):
         phone_number = request.POST.get('phoneNumber', '').strip()
         service_code = request.POST.get('serviceCode', '')
         text = request.POST.get('text', '').strip()
+        inputs = text.split('*') if text else ['']
 
         logger.info(f"Received USSD request: sessionId={session_id}, phoneNumber={phone_number}, serviceCode={service_code}, text={text}")
 
-        # Load or initialize session data
         try:
             session = USSDSession.objects.get(session_id=session_id)
             session_data = session.data or {'level': 1, 'previous_levels': []}
         except USSDSession.DoesNotExist:
             session_data = {'level': 1, 'previous_levels': []}
             session = USSDSession.objects.create(session_id=session_id, phone_number=phone_number, data=session_data)
-
-        # Split input text to handle multi-level inputs
-        inputs = text.split('*') if text else ['']
 
         # Seed Crop and MarketPrice data if none exist
         if Crop.objects.count() == 0:
@@ -289,44 +288,47 @@ def wholesaler_ussd_callback(request):
                 MarketPrice(crop=peas, location='Lilongwe', price_per_unit=Decimal('750.00')),
             ])
 
-        # Seed dummy farmer listings if none are available
-        if CropListing.objects.filter(booked=False).count() == 0:
-            CropListing.objects.all().delete()  # Clear for fresh start
-            CropListing.objects.create(farmer_phone='+254789234566', crop='Beans', quantity=50, price_per_kg=700)
-            CropListing.objects.create(farmer_phone='+254723456992', crop='Beans', quantity=30, price_per_kg=500)
-            CropListing.objects.create(farmer_phone='+254728374699', crop='Beans', quantity=70, price_per_kg=900)
-            CropListing.objects.create(farmer_phone='+254712343667', crop='Maize', quantity=100, price_per_kg=2000)
-            CropListing.objects.create(farmer_phone='+254712776993', crop='Maize', quantity=150, price_per_kg=3000)
-            CropListing.objects.create(farmer_phone='+254789234567', crop='Peas', quantity=40, price_per_kg=700)
-            CropListing.objects.create(farmer_phone='+254746568885', crop='Peas', quantity=70, price_per_kg=1000)
+        # Seed dummy Croplisting data if none are available
+        if Croplisting.objects.filter(booked=False).count() == 0:
+            Croplisting.objects.all().delete()
+            user = User.objects.filter(phone_number='+254789234566', role='farmer').first()
+            if not user:
+                user = User.objects.create(name="Test Farmer", role="farmer", location="Limbe", phone_number="+254789234566")
+            Croplisting.objects.create(farmer=user, crop='Beans', quantity=50, price_per_kg=700)
+            Croplisting.objects.create(farmer=user, crop='Beans', quantity=30, price_per_kg=500)
+            Croplisting.objects.create(farmer=user, crop='Beans', quantity=70, price_per_kg=900)
+            Croplisting.objects.create(farmer=user, crop='Maize', quantity=100, price_per_kg=2000)
+            Croplisting.objects.create(farmer=user, crop='Maize', quantity=150, price_per_kg=3000)
+            Croplisting.objects.create(farmer=user, crop='Peas', quantity=40, price_per_kg=700)
+            Croplisting.objects.create(farmer=user, crop='Peas', quantity=70, price_per_kg=1000)
 
-        # Process USSD flow
         if session_data.get('level') == 1:
             if not text:
-                response = "CON Welcome to MlimiZone Wholesaler, what do you want to do today?\n1. See market prices\n2. Buy\n3. Pay\n00. Main menu"
+                response = "CON Welcome to MlimiZone Wholesaler\n1. See market prices\n2. Book produce\n3. Pay for orders"
             elif inputs[0] == '1':
                 session_data['previous_levels'].append(1)
                 session_data['level'] = 1.1
-                response = "CON Select a location for market prices:\n1. Limbe\n2. Lilongwe\n0. Back\n00. Main menu"
+                response = "CON Select a location for market prices:\n1. Limbe\n2. Lilongwe\n0. Back"
             elif inputs[0] == '2':
                 session_data['previous_levels'].append(1)
                 session_data['level'] = 2
-                response = "CON Which crop do you want to buy?\n1. Beans\n2. Maize\n3. Peas\n0. Back\n00. Main menu"
+                response = "CON Which crop do you want to buy?\n1. Beans\n2. Maize\n3. Peas\n0. Back"
             elif inputs[0] == '3':
                 session_data['previous_levels'].append(1)
                 session_data['level'] = 5
-                orders = Order.objects.filter(wholesaler_phone=phone_number, status='booked')
+                user = User.objects.get(phone_number=phone_number)
+                orders = Order.objects.filter(wholesaler=user, status='booked')
                 if not orders:
                     response = "END You have no booked orders."
                     USSDSession.objects.filter(session_id=session_id).delete()
                 else:
                     session_data['orders'] = [order.id for order in orders]
-                    order_list = "\n".join([f"{i+1}. {order.listing.crop} from {order.listing.farmer_phone} - {order.listing.quantity} KG" for i, order in enumerate(orders)])
+                    order_list = "\n".join([f"{i+1}. {order.croplisting.crop} from {order.croplisting.farmer.phone_number} - {order.croplisting.quantity} KG" for i, order in enumerate(orders)])
                     response = f"CON Your booked orders:\n{order_list}\n0. Back\n00. Main menu"
             elif inputs[0] == '00':
                 session_data['level'] = 1
                 session_data['previous_levels'] = []
-                response = "CON Welcome to MlimiZone Wholesaler, what do you want to do today?\n1. See market prices\n2. Buy\n3. Pay\n00. Main menu"
+                response = "CON Welcome to MlimiZone Wholesaler\n1. See market prices\n2. Book produce\n3. Pay for orders\n00. Main menu"
             else:
                 response = "END Invalid option"
                 USSDSession.objects.filter(session_id=session_id).delete()
@@ -334,11 +336,11 @@ def wholesaler_ussd_callback(request):
         elif session_data.get('level') == 1.1:
             if inputs[-1] == '0':
                 session_data['level'] = session_data['previous_levels'].pop() if session_data['previous_levels'] else 1
-                response = "CON Welcome to MlimiZone Wholesaler, what do you want to do today?\n1. See market prices\n2. Buy\n3. Pay\n00. Main menu"
+                response = "CON Welcome to MlimiZone Wholesaler\n1. See market prices\n2. Book produce\n3. Pay for orders\n00. Main menu"
             elif inputs[-1] == '00':
                 session_data['level'] = 1
                 session_data['previous_levels'] = []
-                response = "CON Welcome to MlimiZone Wholesaler, what do you want to do today?\n1. See market prices\n2. Buy\n3. Pay\n00. Main menu"
+                response = "CON Welcome to MlimiZone Wholesaler\n1. See market prices\n2. Book produce\n3. Pay for orders\n00. Main menu"
             else:
                 location_map = {'1': 'Limbe', '2': 'Lilongwe'}
                 if inputs[-1] in location_map:
@@ -363,7 +365,7 @@ def wholesaler_ussd_callback(request):
             elif inputs[-1] == '00':
                 session_data['level'] = 1
                 session_data['previous_levels'] = []
-                response = "CON Welcome to MlimiZone Wholesaler, what do you want to do today?\n1. See market prices\n2. Buy\n3. Pay\n00. Main menu"
+                response = "CON Welcome to MlimiZone Wholesaler\n1. See market prices\n2. Book produce\n3. Pay for orders\n00. Main menu"
             else:
                 response = "END Invalid option"
                 USSDSession.objects.filter(session_id=session_id).delete()
@@ -371,24 +373,24 @@ def wholesaler_ussd_callback(request):
         elif session_data.get('level') == 2:
             if inputs[-1] == '0':
                 session_data['level'] = session_data['previous_levels'].pop() if session_data['previous_levels'] else 1
-                response = "CON Welcome to MlimiZone Wholesaler, what do you want to do today?\n1. See market prices\n2. Buy\n3. Pay\n00. Main menu"
+                response = "CON Welcome to MlimiZone Wholesaler\n1. See market prices\n2. Book produce\n3. Pay for orders\n00. Main menu"
             elif inputs[-1] == '00':
                 session_data['level'] = 1
                 session_data['previous_levels'] = []
-                response = "CON Welcome to MlimiZone Wholesaler, what do you want to do today?\n1. See market prices\n2. Buy\n3. Pay\n00. Main menu"
+                response = "CON Welcome to MlimiZone Wholesaler\n1. See market prices\n2. Book produce\n3. Pay for orders\n00. Main menu"
             else:
                 crop_map = {'1': 'Beans', '2': 'Maize', '3': 'Peas'}
                 if inputs[-1] in crop_map:
                     session_data['crop'] = crop_map[inputs[-1]]
                     session_data['previous_levels'].append(2)
                     session_data['level'] = 3
-                    listings = CropListing.objects.filter(crop=session_data['crop'], booked=False)
+                    listings = Croplisting.objects.filter(crop=session_data['crop'], booked=False)
                     if not listings:
                         response = f"END No available {session_data['crop']} listings."
                         USSDSession.objects.filter(session_id=session_id).delete()
                     else:
                         session_data['listings'] = [listing.id for listing in listings]
-                        listing_str = "\n".join([f"{i+1}. {listing.farmer_phone} - {listing.quantity} KG at {listing.price_per_kg} MWK" for i, listing in enumerate(listings)])
+                        listing_str = "\n".join([f"{i+1}. {listing.farmer.phone_number} - {listing.quantity} KG at {listing.price_per_kg} MWK, total {listing.quantity * listing.price_per_kg} MWK" for i, listing in enumerate(listings)])
                         response = f"CON Available {session_data['crop']} for sale:\n{listing_str}\n0. Back\n00. Main menu"
                 else:
                     response = "END Invalid crop selection"
@@ -401,17 +403,17 @@ def wholesaler_ussd_callback(request):
             elif inputs[-1] == '00':
                 session_data['level'] = 1
                 session_data['previous_levels'] = []
-                response = "CON Welcome to MlimiZone Wholesaler, what do you want to do today?\n1. See market prices\n2. Buy\n3. Pay\n00. Main menu"
+                response = "CON Welcome to MlimiZone Wholesaler\n1. See market prices\n2. Book produce\n3. Pay for orders\n00. Main menu"
             else:
                 try:
                     selection = int(inputs[-1]) - 1
                     if 0 <= selection < len(session_data.get('listings', [])):
                         listing_id = session_data['listings'][selection]
-                        listing = CropListing.objects.get(id=listing_id)
+                        listing = Croplisting.objects.get(id=listing_id)
                         session_data['selected_listing'] = listing_id
                         session_data['previous_levels'].append(3)
                         session_data['level'] = 4
-                        response = f"CON Confirm booking for {listing.crop} from {listing.farmer_phone} - {listing.quantity} KG at {listing.price_per_kg} MWK?\n1. Yes\n2. No\n0. Back\n00. Main menu"
+                        response = f"CON Confirm booking for {listing.crop} from {listing.farmer.phone_number} - {listing.quantity} KG at {listing.price_per_kg} MWK?\n1. Yes\n2. No\n0. Back\n00. Main menu"
                     else:
                         response = "END Invalid selection"
                         USSDSession.objects.filter(session_id=session_id).delete()
@@ -422,26 +424,27 @@ def wholesaler_ussd_callback(request):
         elif session_data.get('level') == 4:
             if inputs[-1] == '0':
                 session_data['level'] = session_data['previous_levels'].pop() if session_data['previous_levels'] else 1
-                listings = CropListing.objects.filter(crop=session_data.get('crop', 'Beans'), booked=False)
+                listings = Croplisting.objects.filter(crop=session_data.get('crop', 'Beans'), booked=False)
                 if not listings:
                     response = f"END No available {session_data.get('crop', 'Beans')} listings."
                     USSDSession.objects.filter(session_id=session_id).delete()
                 else:
                     session_data['listings'] = [listing.id for listing in listings]
-                    listing_str = "\n".join([f"{i+1}. {listing.farmer_phone} - {listing.quantity} KG at {listing.price_per_kg} MWK" for i, listing in enumerate(listings)])
+                    listing_str = "\n".join([f"{i+1}. {listing.farmer.phone_number} - {listing.quantity} KG at {listing.price_per_kg} MWK, total {listing.quantity * listing.price_per_kg} MWK" for i, listing in enumerate(listings)])
                     response = f"CON Available {session_data.get('crop', 'Beans')} for sale:\n{listing_str}\n0. Back\n00. Main menu"
             elif inputs[-1] == '00':
                 session_data['level'] = 1
                 session_data['previous_levels'] = []
-                response = "CON Welcome to MlimiZone Wholesaler, what do you want to do today?\n1. See market prices\n2. Buy\n3. Pay\n00. Main menu"
+                response = "CON Welcome to MlimiZone Wholesaler\n1. See market prices\n2. Book produce\n3. Pay for orders\n00. Main menu"
             else:
                 if inputs[-1] == '1':
                     listing_id = session_data.get('selected_listing')
                     if listing_id:
-                        listing = CropListing.objects.get(id=listing_id)
+                        listing = Croplisting.objects.get(id=listing_id)
+                        user = User.objects.get(phone_number=phone_number)
                         listing.booked = True
                         listing.save()
-                        Order.objects.create(wholesaler_phone=phone_number, listing=listing)
+                        Order.objects.create(wholesaler=user, croplisting=listing, status='booked')
                         response = "END Booking successful. Go to Pay to complete payment."
                     else:
                         response = "END Error booking."
@@ -453,11 +456,11 @@ def wholesaler_ussd_callback(request):
         elif session_data.get('level') == 5:
             if inputs[-1] == '0':
                 session_data['level'] = session_data['previous_levels'].pop() if session_data['previous_levels'] else 1
-                response = "CON Welcome to MlimiZone Wholesaler, what do you want to do today?\n1. See market prices\n2. Buy\n3. Pay\n00. Main menu"
+                response = "CON Welcome to MlimiZone Wholesaler\n1. See market prices\n2. Book produce\n3. Pay for orders\n00. Main menu"
             elif inputs[-1] == '00':
                 session_data['level'] = 1
                 session_data['previous_levels'] = []
-                response = "CON Welcome to MlimiZone Wholesaler, what do you want to do today?\n1. See market prices\n2. Buy\n3. Pay\n00. Main menu"
+                response = "CON Welcome to MlimiZone Wholesaler\n1. See market prices\n2. Book produce\n3. Pay for orders\n00. Main menu"
             else:
                 try:
                     selection = int(inputs[-1]) - 1
@@ -467,7 +470,7 @@ def wholesaler_ussd_callback(request):
                         session_data['selected_order'] = order_id
                         session_data['previous_levels'].append(5)
                         session_data['level'] = 6
-                        response = f"CON Pay for {order.listing.crop} from {order.listing.farmer_phone} - {order.listing.quantity} KG ({order.listing.quantity * order.listing.price_per_kg} MWK)?\n1. Yes\n2. No\n0. Back\n00. Main menu"
+                        response = f"CON Pay for {order.croplisting.crop} from {order.croplisting.farmer.phone_number} - {order.croplisting.quantity} KG ({order.croplisting.quantity * order.croplisting.price_per_kg} MWK)?\n1. Yes\n2. No\n0. Back\n00. Main menu"
                     else:
                         response = "END Invalid selection"
                         USSDSession.objects.filter(session_id=session_id).delete()
@@ -478,18 +481,19 @@ def wholesaler_ussd_callback(request):
         elif session_data.get('level') == 6:
             if inputs[-1] == '0':
                 session_data['level'] = session_data['previous_levels'].pop() if session_data['previous_levels'] else 1
-                orders = Order.objects.filter(wholesaler_phone=phone_number, status='booked')
+                user = User.objects.get(phone_number=phone_number)
+                orders = Order.objects.filter(wholesaler=user, status='booked')
                 if not orders:
                     response = "END You have no booked orders."
                     USSDSession.objects.filter(session_id=session_id).delete()
                 else:
                     session_data['orders'] = [order.id for order in orders]
-                    order_list = "\n".join([f"{i+1}. {order.listing.crop} from {order.listing.farmer_phone} - {order.listing.quantity} KG" for i, order in enumerate(orders)])
+                    order_list = "\n".join([f"{i+1}. {order.croplisting.crop} from {order.croplisting.farmer.phone_number} - {order.croplisting.quantity} KG" for i, order in enumerate(orders)])
                     response = f"CON Your booked orders:\n{order_list}\n0. Back\n00. Main menu"
             elif inputs[-1] == '00':
                 session_data['level'] = 1
                 session_data['previous_levels'] = []
-                response = "CON Welcome to MlimiZone Wholesaler, what do you want to do today?\n1. See market prices\n2. Buy\n3. Pay\n00. Main menu"
+                response = "CON Welcome to MlimiZone Wholesaler\n1. See market prices\n2. Book produce\n3. Pay for orders\n00. Main menu"
             else:
                 if inputs[-1] == '1':
                     order_id = session_data.get('selected_order')
@@ -497,6 +501,7 @@ def wholesaler_ussd_callback(request):
                         order = Order.objects.get(id=order_id)
                         order.status = 'paid'
                         order.save()
+                        Payment.objects.create(order=order, amount=order.croplisting.quantity * order.croplisting.price_per_kg, status='completed')
                         response = "END Payment successful. Thank you!"
                     else:
                         response = "END Error processing payment."
@@ -509,7 +514,6 @@ def wholesaler_ussd_callback(request):
             response = "END Invalid option"
             USSDSession.objects.filter(session_id=session_id).delete()
 
-        # Save session data if not ended
         if 'END' not in response:
             session, _ = USSDSession.objects.get_or_create(session_id=session_id, defaults={'phone_number': phone_number, 'data': session_data})
             session.data = session_data
