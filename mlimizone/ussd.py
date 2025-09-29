@@ -4,6 +4,7 @@ from django.http import HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from .models import Croplisting, Cart, Order, Payment, MarketPrice, Crop, User, USSDSession
 from decimal import Decimal
+from django_daraja.mpesa.core import MpesaClient
 import logging
 
 logger = logging.getLogger(__name__)
@@ -104,7 +105,6 @@ def farmer_ussd_callback(request):
             session_data = {'level': 1, 'previous_levels': []}
             session = USSDSession.objects.create(session_id=session_id, phone_number=phone_number, data=session_data)
 
-        # Seed Crop and MarketPrice data if none exist
         if Crop.objects.count() == 0:
             Crop.objects.bulk_create([
                 Crop(crop_name='Beans'),
@@ -267,7 +267,6 @@ def wholesaler_ussd_callback(request):
             session_data = {'level': 1, 'previous_levels': []}
             session = USSDSession.objects.create(session_id=session_id, phone_number=phone_number, data=session_data)
 
-        # Seed Crop and MarketPrice data if none exist
         if Crop.objects.count() == 0:
             Crop.objects.bulk_create([
                 Crop(crop_name='Beans'),
@@ -288,7 +287,6 @@ def wholesaler_ussd_callback(request):
                 MarketPrice(crop=peas, location='Lilongwe', price_per_unit=Decimal('750.00')),
             ])
 
-        # Seed dummy Croplisting data if none are available
         if Croplisting.objects.filter(booked=False).count() == 0:
             Croplisting.objects.all().delete()
             user = User.objects.filter(phone_number='+254789234566', role='farmer').first()
@@ -390,7 +388,9 @@ def wholesaler_ussd_callback(request):
                         USSDSession.objects.filter(session_id=session_id).delete()
                     else:
                         session_data['listings'] = [listing.id for listing in listings]
-                        listing_str = "\n".join([f"{i+1}. {listing.farmer.phone_number} - {listing.quantity} KG at {listing.price_per_kg} MWK, total {listing.quantity * listing.price_per_kg} MWK" for i, listing in enumerate(listings)])
+                        listing_str = "\n".join(
+                            [f"{i+1}. {listing.farmer.phone_number} - {listing.quantity} KG at {listing.price_per_kg} MWK, total {listing.quantity * listing.price_per_kg} MWK"
+                             for i, listing in enumerate(listings)])
                         response = f"CON Available {session_data['crop']} for sale:\n{listing_str}\n0. Back\n00. Main menu"
                 else:
                     response = "END Invalid crop selection"
@@ -430,7 +430,9 @@ def wholesaler_ussd_callback(request):
                     USSDSession.objects.filter(session_id=session_id).delete()
                 else:
                     session_data['listings'] = [listing.id for listing in listings]
-                    listing_str = "\n".join([f"{i+1}. {listing.farmer.phone_number} - {listing.quantity} KG at {listing.price_per_kg} MWK, total {listing.quantity * listing.price_per_kg} MWK" for i, listing in enumerate(listings)])
+                    listing_str = "\n".join(
+                        [f"{i+1}. {listing.farmer.phone_number} - {listing.quantity} KG at {listing.price_per_kg} MWK, total {listing.quantity * listing.price_per_kg} MWK"
+                         for i, listing in enumerate(listings)])
                     response = f"CON Available {session_data.get('crop', 'Beans')} for sale:\n{listing_str}\n0. Back\n00. Main menu"
             elif inputs[-1] == '00':
                 session_data['level'] = 1
@@ -499,25 +501,35 @@ def wholesaler_ussd_callback(request):
                     order_id = session_data.get('selected_order')
                     if order_id:
                         order = Order.objects.get(id=order_id)
-                        order.status = 'paid'
-                        order.save()
-                        Payment.objects.create(order=order, amount=order.croplisting.quantity * order.croplisting.price_per_kg, status='completed')
-                        response = "END Payment successful. Thank you!"
+                        amount = int(order.croplisting.quantity * order.croplisting.price_per_kg)
+                        phone = phone_number
+                        account_reference = f"Order{order_id}"
+                        transaction_desc = "Payment for MlimiZone order"
+                        callback_url = "https://yourdomain.com/api/mpesa/callback"
+                        mpesa_client = MpesaClient()
+                        response_stk = mpesa_client.stk_push(phone, amount, account_reference, transaction_desc, callback_url)
+
+
+                        if response_stk.response_code == '0':
+                            response = ("CON Payment prompt sent to your phone. "
+                                        "Please enter your M-Pesa PIN to complete the payment.\n"
+                                        "Enter 0 to cancel or wait for confirmation.")
+                            session_data['level'] = 7
+                            session_data['checkout_request_id'] = response_stk.checkout_request_id
+                            session.save()
+                        else:
+                            response = f"END Payment initiation failed: {response_stk.response_description}"
+                            USSDSession.objects.filter(session_id=session_id).delete()
+
                     else:
                         response = "END Error processing payment."
-                    USSDSession.objects.filter(session_id=session_id).delete()
+                        USSDSession.objects.filter(session_id=session_id).delete()
                 else:
                     response = "END Payment cancelled."
                     USSDSession.objects.filter(session_id=session_id).delete()
 
-        else:
-            response = "END Invalid option"
-            USSDSession.objects.filter(session_id=session_id).delete()
-
         if 'END' not in response:
-            session, _ = USSDSession.objects.get_or_create(session_id=session_id, defaults={'phone_number': phone_number, 'data': session_data})
             session.data = session_data
-            session.phone_number = phone_number
             session.save()
 
         logger.info(f"Sending response: {response}")

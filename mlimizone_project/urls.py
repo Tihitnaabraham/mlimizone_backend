@@ -14,16 +14,55 @@ Including another URLconf
     1. Import the include() function: from django.urls import include, path
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
-from django.contrib import admin
-from django.urls import path, include
-from django.http import HttpResponse
+# from django.urls import path, include
+# from rest_framework.routers import DefaultRouter
+# from mlimizone.views import CroplistingViewSet, CartViewSet, OrderViewSet, PaymentViewSet, MarketPriceViewSet, CropViewSet
+# from .ussd import USSDView, farmer_ussd_callback, wholesaler_ussd_callback
 
-def home_view(request):
-    return HttpResponse("Welcome to MlimiZone backend API.")
+# router = DefaultRouter()
+# router.register(r'croplistings', CroplistingViewSet, basename='croplisting')
+# router.register(r'carts', CartViewSet, basename='cart')
+# router.register(r'orders', OrderViewSet, basename='order')
+# router.register(r'payments', PaymentViewSet, basename='payment')
+# router.register(r'marketprices', MarketPriceViewSet, basename='marketprice')
+# router.register(r'crops', CropViewSet, basename='crop')
+
+# urlpatterns = [
+#     # REST API routing for all model viewsets
+#     path('api', include(router.urls)),
+
+#     # USSD API endpoints
+#     path('api/ussd/callback/', USSDView.as_view(), name='ussd-callback'),
+#     path('api/ussd/farmer/', farmer_ussd_callback, name='farmer-ussd-callback'),
+#     path('api/ussd/wholesaler/', wholesaler_ussd_callback, name='wholesaler-ussd-callback'),
+# ]
+
+
+from django.urls import path, include
+from rest_framework.routers import DefaultRouter
+from mlimizone.views import (
+    CroplistingViewSet,
+    CartViewSet,
+    OrderViewSet,
+    PaymentViewSet,
+    MarketPriceViewSet,
+    CropViewSet,
+)
+from mlimizone.ussd import USSDView, farmer_ussd_callback, wholesaler_ussd_callback
+from mlimizone.views import daraja_payment_callback
+
+router = DefaultRouter()
+router.register(r'croplistings', CroplistingViewSet, basename='croplisting')
+router.register(r'carts', CartViewSet, basename='cart')
+router.register(r'orders', OrderViewSet, basename='order')
+router.register(r'payments', PaymentViewSet, basename='payment')
+router.register(r'marketprices', MarketPriceViewSet, basename='marketprice')
+router.register(r'crops', CropViewSet, basename='crop')
 
 urlpatterns = [
-    path('', home_view),  
-    path('admin/', admin.site.urls),
-    path('mlimizone/', include('mlimizone.urls')),
+    path('', include(router.urls)),
+    path('api/ussd/callback/', USSDView.as_view(), name='ussd-callback'),
+    path('api/ussd/farmer/', farmer_ussd_callback, name='farmer-ussd-callback'),
+    path('api/ussd/wholesaler/', wholesaler_ussd_callback, name='wholesaler-ussd-callback'),
+    path('payment/callback/', daraja_payment_callback, name='daraja-payment-callback'),
 ]
-

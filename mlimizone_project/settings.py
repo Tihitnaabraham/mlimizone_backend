@@ -13,15 +13,15 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 from pathlib import Path
 import os
 from dotenv import load_dotenv
-load_dotenv
+load_dotenv()
 
-DARJA_CONFIG = {
-   "CONSUMER_KEY": os.getenv('DARJA_CONSUMER_KEY'),
-   "CONSUMER_SECRET": os.getenv('DARJA_CONSUMER_SECRET'),
-   "BUSINESS_SHORT_CODE": os.getenv('DARJA_BUSINESS_SHORTCODE'),
-   "PASSKEY": os.getenv('DARJA_PASSKEY'),
-   "CALLBACK_URL": os.getenv('DARJA_CALLBACK_URL'),
-}
+MPESA_ENVIRONMENT = os.getenv('MPESA_ENVIRONMENT', 'sandbox')
+MPESA_CONSUMER_KEY = os.getenv('DARJA_CONSUMER_KEY')
+MPESA_CONSUMER_SECRET = os.getenv('DARJA_CONSUMER_SECRET')
+MPESA_SHORTCODE = os.getenv('DARJA_BUSINESS_SHORTCODE')
+MPESA_EXPRESS_SHORTCODE = os.getenv('MPESA_EXPRESS_SHORTCODE')  # add this line
+MPESA_PASSKEY = os.getenv('DARJA_PASSKEY')
+MPESA_CALLBACK_URL = os.getenv('DARJA_CALLBACK_URL')
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'rest_framework',
+    'django_daraja',
     'mlimizone',
 ]
 
